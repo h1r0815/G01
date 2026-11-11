@@ -1,0 +1,133 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>時間割管理アプリ</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="schedule.js" defer></script>
+</head>
+<body>
+
+<header>
+  <h1>時間割管理アプリ</h1>
+  <p>講義・提出物を管理しよう</p>
+</header>
+
+<main>
+
+  <!-- 時間割画面 -->
+  <section class="page active" id="timetable-page">
+    <section class="panel">
+      <h2>時間割</h2>
+      <div id="timetable"></div>
+    </section>
+  </section>
+
+  <!-- 講義設定画面 -->
+  <section class="page" id="detail-page">
+    <section class="panel" id="lecture-detail">
+      <button type="button" class="back-button" id="back-button">
+        ← 時間割に戻る
+      </button>
+
+      <h2>講義の詳細</h2>
+      <p id="lecture-name">講義を選択してください。</p>
+
+      <div id="lecture-edit" hidden>
+        <input type="text" id="lecture-title" placeholder="講義名を入力">
+        <button type="button" id="lecture-save">講義名を登録・変更</button>
+        <button type="button" id="lecture-delete" class="delete-button">
+          講義を削除
+        </button>
+      </div>
+
+      <div class="settings">
+        <section>
+          <h3>持ち物の設定</h3>
+          <form class="add-form">
+            <input type="text" placeholder="持ち物を入力" disabled>
+            <button type="button" disabled>追加</button>
+          </form>
+          <ul class="setting-list">
+            <li>
+              持ち物の表示欄
+              <button type="button" disabled>削除</button>
+            </li>
+          </ul>
+          <p class="note">※追加・削除機能は未実装です。</p>
+        </section>
+
+        <section>
+          <h3>提出物の設定</h3>
+          <form id="assignment-form">
+            <input type="text" id="assignment-title"
+              placeholder="提出物の名前を入力" required>
+            <label for="assignment-deadline">提出期限</label>
+            <input type="date" id="assignment-deadline" required>
+            <button type="submit">提出物を追加</button>
+          </form>
+          <ul id="lecture-assignment-list" class="setting-list"></ul>
+        </section>
+      </div>
+    </section>
+  </section>
+
+  <!-- 提出物画面 -->
+  <section class="page" id="assignment-page">
+    <section class="panel">
+      <h2>提出物一覧</h2>
+      <p>登録した提出物を確認できます。</p>
+      <ul id="all-assignment-list" class="setting-list"></ul>
+    </section>
+  </section>
+
+  <!-- 通知設定画面 -->
+  <section class="page" id="notification-page">
+    <section class="panel">
+      <h2>通知設定</h2>
+      <p>提出物や講義に関する通知を設定できます。</p>
+
+      <div class="notification-option">
+        <div>
+          <strong>提出期限の通知</strong>
+          <p>提出期限が近づいたときに通知する</p>
+        </div>
+        <input type="checkbox" id="deadline-notice" checked>
+      </div>
+
+      <div class="notification-option">
+        <div>
+          <strong>講義開始の通知</strong>
+          <p>講義開始前に通知する</p>
+        </div>
+        <input type="checkbox" id="lecture-notice">
+      </div>
+
+      <p class="note">※現在は画面上で設定を切り替える機能です。</p>
+    </section>
+  </section>
+
+</main>
+
+<!-- 画面下のタブ -->
+<nav class="bottom-nav">
+  <button type="button" class="nav-button active" data-page="timetable-page">
+    <span>▦</span>
+    時間割
+  </button>
+
+  <button type="button" class="nav-button" data-page="assignment-page">
+    <span>▤</span>
+    提出物
+  </button>
+
+  <button type="button" class="nav-button" data-page="notification-page">
+    <span>⚙</span>
+    通知設定
+  </button>
+</nav>
+
+</body>
+</html>
