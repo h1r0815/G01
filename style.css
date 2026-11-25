@@ -1,4 +1,3 @@
-
 * {
   box-sizing: border-box;
 }
@@ -232,6 +231,58 @@ input:disabled {
   flex-shrink: 0;
 }
 
+/* ログイン・登録 */
+.auth-page {
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 20px;
+}
+
+.auth-panel {
+  width: 100%;
+  max-width: 450px;
+}
+
+.auth-panel h2,
+.auth-panel h3 {
+  color: #405da9;
+}
+
+.auth-panel form {
+  margin-bottom: 15px;
+}
+
+.auth-panel label {
+  display: block;
+  font-size: 14px;
+  margin-top: 10px;
+}
+
+.auth-panel button {
+  width: 100%;
+  margin-top: 10px;
+}
+
+.auth-panel hr {
+  border: 0;
+  border-top: 1px solid #ddd;
+  margin: 25px 0;
+}
+
+#auth-message {
+  color: #d46b6b;
+  overflow-wrap: anywhere;
+}
+
+/* ログアウト */
+#logout-button {
+  margin-top: 10px;
+  background: white;
+  color: #526fc4;
+}
+
 /* スマートフォン対応 */
 @media (max-width: 700px) {
   main {
@@ -271,4 +322,17 @@ input:disabled {
   header h1 {
     font-size: 19px;
   }
+  
+  .remember-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+  cursor: pointer;
+}
+
+.remember-label input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
 }

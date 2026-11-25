@@ -2,6 +2,8 @@
 
 const days = ["月", "火", "水", "木", "金"];
 const STORAGE_KEY = "timetable_accounts_v2";
+const REMEMBER_KEY = "timetable_remember_login";
+
 const DOMAIN_REGEX = /^[^@\s]+@chibatech\.ac\.jp$/i;
 
 const defaultLectures = [
@@ -80,7 +82,7 @@ async function deriveKey(password, salt) {
       name: "AES-GCM",
       length: 256
     },
-    false,
+    true,
     ["encrypt", "decrypt"]
   );
 }
@@ -146,6 +148,7 @@ async function saveAppData() {
 function resetAppData() {
   lectures = structuredClone(defaultLectures);
   assignments = [];
+
   document.getElementById("deadline-notice").checked = true;
   document.getElementById("lecture-notice").checked = false;
 }
@@ -306,6 +309,7 @@ document.getElementById("lecture-save").addEventListener("click", async () => {
 
   showTimetable();
   await saveAppData();
+
   alert("講義名を登録しました。");
 });
 
@@ -330,6 +334,7 @@ document.getElementById("lecture-delete").addEventListener("click", async () => 
   showTimetable();
   showLectureAssignments();
   showAllAssignments();
+
   await saveAppData();
 });
 
@@ -359,6 +364,7 @@ document.getElementById("assignment-form").addEventListener("submit", async even
 
   showLectureAssignments();
   showAllAssignments();
+
   await saveAppData();
 });
 
@@ -384,8 +390,10 @@ function showLectureAssignments() {
 
     button.addEventListener("click", async () => {
       assignments = assignments.filter(a => a.id !== item.id);
+
       showLectureAssignments();
       showAllAssignments();
+
       await saveAppData();
     });
 
@@ -417,6 +425,7 @@ function showAllAssignments() {
 
     button.addEventListener("click", async () => {
       assignments = assignments.filter(a => a.id !== item.id);
+
       showAllAssignments();
 
       if (selectedDay !== null) {
@@ -507,6 +516,7 @@ document.getElementById("login-form").addEventListener("submit", async event => 
   const email = document.getElementById("login-email").value.trim().toLowerCase();
   const password = document.getElementById("login-password").value;
   const message = document.getElementById("auth-message");
+  const remember = document.getElementById("remember-login").checked;
 
   if (!DOMAIN_REGEX.test(email)) {
     message.textContent = "大学メール（@chibatech.ac.jp）のみログインできます。";
@@ -530,8 +540,22 @@ document.getElementById("login-form").addEventListener("submit", async event => 
     currentKey = key;
 
     loadAppData(data);
-    showApp();
 
+    if (remember) {
+      const rawKey = await crypto.subtle.exportKey("raw", key);
+
+      localStorage.setItem(
+        REMEMBER_KEY,
+        JSON.stringify({
+          email: email,
+          key: toBase64(new Uint8Array(rawKey))
+        })
+      );
+    } else {
+      localStorage.removeItem(REMEMBER_KEY);
+    }
+
+    showApp();
     document.getElementById("login-form").reset();
 
   } catch (error) {
@@ -543,6 +567,8 @@ document.getElementById("login-form").addEventListener("submit", async event => 
 /* ログアウト */
 document.getElementById("logout-button").addEventListener("click", async () => {
   await saveAppData();
+
+  localStorage.removeItem(REMEMBER_KEY);
 
   currentEmail = null;
   currentKey = null;
@@ -558,5 +584,50 @@ document.getElementById("logout-button").addEventListener("click", async () => {
   showAuth();
 });
 
-/* 初期画面 */
-showAuth();
+/* 自動ログイン・初期画面 */
+async function initializeApp() {
+  const savedLogin = localStorage.getItem(REMEMBER_KEY);
+
+  if (savedLogin) {
+    try {
+      const login = JSON.parse(savedLogin);
+      const accounts = getAccounts();
+      const account = accounts[login.email];
+
+      if (!account) {
+        localStorage.removeItem(REMEMBER_KEY);
+        showAuth();
+        return;
+      }
+
+      const rawKey = fromBase64(login.key);
+
+      const key = await crypto.subtle.importKey(
+        "raw",
+        rawKey,
+        {
+          name: "AES-GCM"
+        },
+        false,
+        ["encrypt", "decrypt"]
+      );
+
+      const data = await decryptData(account.encryptedData, key);
+
+      currentEmail = login.email;
+      currentKey = key;
+
+      loadAppData(data);
+      showApp();
+      return;
+
+    } catch (error) {
+      console.error(error);
+      localStorage.removeItem(REMEMBER_KEY);
+    }
+  }
+
+  showAuth();
+}
+
+initializeApp();
