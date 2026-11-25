@@ -15,6 +15,8 @@ const defaultLectures = [
   { day: "金", period: 3, name: "Web制作" }
 ];
 
+let semester = "後期";
+let state = null;
 let lectures = [];
 let assignments = [];
 let selectedDay = null;
@@ -122,44 +124,56 @@ async function decryptData(encryptedData, key) {
   return JSON.parse(new TextDecoder().decode(decrypted));
 }
 
-/* アプリデータの保存 */
+/* 学期別データとアカウント別暗号化保存 */
+function initialData() {
+  return { semester: "後期", lecturesBySemester: { "前期": [], "後期": structuredClone(defaultLectures) }, assignmentsBySemester: { "前期": [], "後期": [] }, deadlineNotice: true, lectureNotice: false };
+}
+let saveQueue = Promise.resolve();
 async function saveAppData() {
-  if (!currentEmail || !currentKey) return;
-
-  const accounts = getAccounts();
-  const account = accounts[currentEmail];
-
-  if (!account) return;
-
-  const data = {
-    lectures: lectures,
-    assignments: assignments,
-    deadlineNotice: document.getElementById("deadline-notice").checked,
-    lectureNotice: document.getElementById("lecture-notice").checked
-  };
-
-  account.encryptedData = await encryptData(data, currentKey);
-  saveAccounts(accounts);
+  if (!currentEmail || !currentKey || !state) return;
+  state.semester = semester;
+  state.lecturesBySemester[semester] = lectures;
+  state.assignmentsBySemester[semester] = assignments;
+  state.deadlineNotice = document.getElementById("deadline-notice").checked;
+  state.lectureNotice = document.getElementById("lecture-notice").checked;
+  const email = currentEmail, key = currentKey, data = structuredClone(state);
+  const job = saveQueue.catch(() => {}).then(async () => {
+    const encryptedData = await encryptData(data, key);
+    const accounts = getAccounts();
+    if (!accounts[email]) return;
+    accounts[email].encryptedData = encryptedData;
+    saveAccounts(accounts);
+  });
+  saveQueue = job;
+  return job;
 }
-
-/* 初期データ */
-function resetAppData() {
-  lectures = structuredClone(defaultLectures);
-  assignments = [];
-  document.getElementById("deadline-notice").checked = true;
-  document.getElementById("lecture-notice").checked = false;
-}
-
-/* アプリデータ復元 */
 function loadAppData(data) {
-  lectures = data.lectures || [];
-  assignments = data.assignments || [];
-
-  document.getElementById("deadline-notice").checked =
-    data.deadlineNotice !== false;
-
-  document.getElementById("lecture-notice").checked =
-    data.lectureNotice === true;
+  // 旧アカウントの学期未分類データは後期に引き継ぐ。
+  state = data.lecturesBySemester && data.assignmentsBySemester ? data : {
+    ...initialData(), lecturesBySemester: { "前期": [], "後期": data.lectures || [] },
+    assignmentsBySemester: { "前期": [], "後期": data.assignments || [] },
+    deadlineNotice: data.deadlineNotice, lectureNotice: data.lectureNotice
+  };
+  semester = ["前期", "後期"].includes(state.semester) ? state.semester : "後期";
+  lectures = state.lecturesBySemester[semester] || [];
+  assignments = state.assignmentsBySemester[semester] || [];
+  document.getElementById("semester-select").value = semester;
+  document.getElementById("deadline-notice").checked = data.deadlineNotice !== false;
+  document.getElementById("lecture-notice").checked = data.lectureNotice === true;
+}
+function switchSemester(value) {
+  if (!state || !currentEmail || !["前期", "後期"].includes(value)) return;
+  state.lecturesBySemester[semester] = lectures;
+  state.assignmentsBySemester[semester] = assignments;
+  semester = value;
+  lectures = state.lecturesBySemester[value] || [];
+  assignments = state.assignmentsBySemester[value] || [];
+  selectedDay = selectedPeriod = null;
+  document.getElementById("semester-select").value = value;
+  showTimetable();
+  showAllAssignments();
+  showPage("timetable-page");
+  return saveAppData();
 }
 
 /* 認証画面表示 */
@@ -209,6 +223,9 @@ document.querySelectorAll(".nav-button").forEach(button => {
 });
 
 /* 時間割表示 */
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[ch]));
+}
 function showTimetable() {
   let html = "<table><tr><th>時限</th>";
 
@@ -218,7 +235,7 @@ function showTimetable() {
 
   html += "</tr>";
 
-  for (let period = 1; period <= 9; period++) {
+  for (let period = 1; period <= 10; period++) {
     html += `<tr><th>${period}限</th>`;
 
     days.forEach(day => {
@@ -229,7 +246,7 @@ function showTimetable() {
       html += `
         <td>
           <div class="lecture">
-            <span>${lecture ? lecture.name : ""}</span>
+            <span>${lecture ? escapeHTML(lecture.name) : ""}</span>
             <button type="button"
               class="lecture-plus"
               data-day="${day}"
@@ -476,16 +493,9 @@ document.getElementById("register-form").addEventListener("submit", async event 
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const key = await deriveKey(password, salt);
 
-    const initialData = {
-      lectures: structuredClone(defaultLectures),
-      assignments: [],
-      deadlineNotice: true,
-      lectureNotice: false
-    };
-
     accounts[email] = {
       salt: toBase64(salt),
-      encryptedData: await encryptData(initialData, key)
+      encryptedData: await encryptData(initialData(), key)
     };
 
     saveAccounts(accounts);
@@ -551,12 +561,171 @@ document.getElementById("logout-button").addEventListener("click", async () => {
 
   lectures = [];
   assignments = [];
+  state = null;
+  pendingImport = null;
+  importGeneration++;
+  importPreview.hidden = true;
+  excelInput.value = "";
+  importMessage.textContent = "";
 
   document.getElementById("login-form").reset();
   document.getElementById("register-form").reset();
 
   showAuth();
 });
+
+// 学校のExcel時間割（各学期が複数シートに分かれる形式）を読み込む。
+// 曜日は8行目の見出し、時限はC列、授業は各曜日の先頭列を使用する。
+const excelInput = document.getElementById("excel-file");
+const importMessage = document.getElementById("import-message");
+const importPreview = document.getElementById("import-preview");
+let pendingImport = null;
+let importGeneration = 0;
+const dayNames = { "月曜日": "月", "火曜日": "火", "水曜日": "水", "木曜日": "木", "金曜日": "金" };
+
+// 学校の時間割: Sheet1/2 = 前期、Sheet4/5 = 後期。
+// C列は時限、D/J/P/V/AB列は月～金曜日。1時限は複数行で構成される。
+function excelCell(sheet, row, col) {
+  const cell = sheet[XLSX.utils.encode_cell({ r: row, c: col })];
+  return String(cell?.w ?? cell?.v ?? "").trim();
+}
+
+function cleanCourseTitle(value) {
+  return String(value)
+    .replace(/[\s　]*高度[\s　]*[０-９0-9]*年?.*$/u, "")
+    .replace(/[\s　]*※.*$/u, "")
+    .replace(/[\s　]*[［\[].*$/u, "")
+    .replace(/[\s　]+$/u, "")
+    .trim();
+}
+
+function lectureNameFromPeriod(sheet, startRow, endRow, col, period) {
+  // 学校の原本では5限と9限の一部の授業が、時限番号より1行上から始まる。
+  let titleRow = startRow;
+  if ((period === 5 || period === 9) && startRow > 0 && excelCell(sheet, startRow - 1, col)) {
+    titleRow = startRow - 1;
+  }
+  const first = excelCell(sheet, titleRow, col);
+  if (!first) return "";
+  let title = cleanCourseTitle(first);
+  if (/高度|※|[［\[]/.test(first)) return title;
+  // 「ＩｏＴシステム 高」＋「度3年」の分割にも対応する。
+  if (/高$/.test(title) && /^度[０-９0-9]*年/.test(excelCell(sheet, titleRow + 1, col))) {
+    return title.slice(0, -1).trim();
+  }
+
+  // 長い科目名は次の行まで続き、「高度」「※」等で終わる。
+  // 教員名や教室・キャンパス名を講義名に混ぜない。
+  for (let r = titleRow + 1; r < Math.min(endRow, titleRow + 4); r++) {
+    const next = excelCell(sheet, r, col);
+    if (!next) break;
+    if (/^(?:[［\[]|[0-9０-９]+単位|講義室|演習室)/u.test(next)) break;
+    if (/講義室|演習室|キャンパス|単位|複数回|定員有/u.test(next)) break;
+    if (/高度|※/u.test(next)) {
+      // 例: 「ソフトコンピュー」＋「ティング 高度3年」
+      title += cleanCourseTitle(next);
+    }
+    // 「高度」表記がなければ2行目は教員名の可能性が高いため加えない。
+    break;
+  }
+  return title.replace(/[\s　]+/gu, " ").trim();
+}
+
+function extractTimetable(workbook) {
+  const found = { "前期": new Map(), "後期": new Map() };
+  const sheetSettings = [
+    { index: 0, term: "前期", min: 1, max: 5 },
+    { index: 1, term: "前期", min: 6, max: 10 },
+    { index: 3, term: "後期", min: 1, max: 5 },
+    { index: 4, term: "後期", min: 6, max: 10 }
+  ];
+  const dayCols = [
+    { day: "月", col: 3 }, { day: "火", col: 9 },
+    { day: "水", col: 15 }, { day: "木", col: 21 },
+    { day: "金", col: 27 }
+  ];
+  for (const { index, term, min, max } of sheetSettings) {
+    const sheetName = workbook.SheetNames[index];
+    const sheet = workbook.Sheets[sheetName];
+    if (!sheet?.["!ref"]) continue;
+    const heading = excelCell(sheet, 6, 2); // C7
+    if (!heading.includes(term)) continue;
+    if (excelCell(sheet, 7, 3) !== "月曜日" || excelCell(sheet, 7, 9) !== "火曜日") continue;
+    const range = XLSX.utils.decode_range(sheet["!ref"]);
+    const periods = [];
+    for (let r = 8; r <= range.e.r; r++) {
+      const value = excelCell(sheet, r, 2);
+      if (/^(?:10|[1-9])$/.test(value)) {
+        const period = Number(value);
+        if (period >= min && period <= max) periods.push({ row: r, period });
+      }
+    }
+    for (let i = 0; i < periods.length; i++) {
+      const { row, period } = periods[i];
+      const endRow = periods[i + 1]?.row ?? range.e.r + 1;
+      for (const { day, col } of dayCols) {
+        const name = lectureNameFromPeriod(sheet, row, endRow, col, period);
+        // 「2単位」などの単位数だけのセルは授業ではない。
+        if (name && !/^[0-9０-９]+\s*単位$/u.test(name)) {
+          found[term].set(`${day}-${period}`, { day, period, name });
+        }
+      }
+    }
+  }
+  return Object.fromEntries(Object.entries(found).map(([term, map]) => [term, [...map.values()]]));
+}
+excelInput.addEventListener("change", async () => {
+  const generation = ++importGeneration;
+  if (!currentEmail || !state) return;
+  pendingImport = null;
+  importPreview.hidden = true;
+  const file = excelInput.files?.[0];
+  if (!file) return;
+  if (typeof XLSX === "undefined") {
+    importMessage.textContent = "Excel解析ライブラリを読み込めませんでした。インターネット接続を確認してください。";
+    return;
+  }
+  try {
+    const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
+    if (generation !== importGeneration || !currentEmail) return;
+    const result = extractTimetable(workbook);
+    const total = result["前期"].length + result["後期"].length;
+    if (!result["前期"].length || !result["後期"].length) throw new Error("前期または後期の時間割を読み取れませんでした。Excelのシート構成を確認してください。");
+    if (!total) throw new Error("曜日・時限を読み取れませんでした。学校の時間割形式を確認してください。");
+    pendingImport = result;
+    document.getElementById("preview-summary").textContent = `前期：${result["前期"].length}件 ／ 後期：${result["後期"].length}件。既存の講義設定は置き換わりますが、提出物は保持します。`;
+    importMessage.textContent = "読み込みに成功しました。反映前に件数を確認してください。";
+    importPreview.hidden = false;
+  } catch (error) {
+    if (generation !== importGeneration) return;
+    importMessage.textContent = `読み込み失敗：${error.message}`;
+  }
+});
+document.getElementById("import-apply").addEventListener("click", () => {
+  if (!pendingImport || !currentEmail || !state) return;
+  state.assignmentsBySemester[semester] = assignments;
+  for (const term of ["前期", "後期"]) {
+    state.lecturesBySemester[term] = pendingImport[term];
+  }
+  lectures = state.lecturesBySemester[semester] || [];
+  saveAppData();
+  showTimetable();
+  showAllAssignments();
+  importMessage.textContent = "インポートを反映しました。前期・後期を切り替えて確認できます。";
+  importPreview.hidden = true;
+  excelInput.value = "";
+  pendingImport = null;
+});
+document.getElementById("import-cancel").addEventListener("click", () => {
+  importGeneration++;
+  pendingImport = null;
+  importPreview.hidden = true;
+  excelInput.value = "";
+  importMessage.textContent = "インポートをキャンセルしました。";
+});
+document.getElementById("semester-select").addEventListener("change", event => switchSemester(event.target.value));
+
+
 
 /* 初期画面 */
 showAuth();

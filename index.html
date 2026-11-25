@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -5,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>時間割管理アプリ</title>
   <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
   <script src="schedule.js" defer></script>
 </head>
 <body>
@@ -58,6 +60,21 @@
   <section class="page active" id="timetable-page">
     <section class="panel">
       <h2>時間割</h2>
+
+      <div class="import-controls">
+        <label for="semester-select">表示する学期</label>
+        <select id="semester-select"><option value="前期">前期</option><option value="後期">後期</option></select>
+        <label for="excel-file">学校のExcel時間割をインポート</label>
+        <input type="file" id="excel-file" accept=".xlsx,.xls">
+        <p id="import-message" class="note" role="status"></p>
+        <div id="import-preview" hidden>
+          <p>読み込み内容を確認してください。講義名は取り込み後も変更できます。</p>
+          <div id="preview-summary"></div>
+          <button type="button" id="import-apply">この時間割を反映する</button>
+          <button type="button" id="import-cancel" class="back-button">キャンセル</button>
+        </div>
+      </div>
+
       <div id="timetable"></div>
     </section>
   </section>
