@@ -336,3 +336,8 @@ input:disabled {
   margin: 0;
 }
 }
+
+/* hidden属性を確実に反映 */
+[hidden] {
+  display: none !important;
+}
