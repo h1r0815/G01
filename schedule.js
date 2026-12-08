@@ -1,6 +1,6 @@
 "use strict";
 
-const days = ["月", "火", "水", "木", "金"];
+const days = ["月", "火", "水", "木", "金", "土"];
 const STORAGE_KEY = "timetable_accounts_v2";
 const REMEMBER_KEY = "timetable_remember_login";
 
@@ -624,7 +624,7 @@ const importMessage = document.getElementById("import-message");
 const importPreview = document.getElementById("import-preview");
 let pendingImport = null;
 let importGeneration = 0;
-const dayNames = { "月曜日": "月", "火曜日": "火", "水曜日": "水", "木曜日": "木", "金曜日": "金" };
+const dayNames = { "月曜日": "月", "火曜日": "火", "水曜日": "水", "木曜日": "木", "金曜日": "金", "土曜日": "土" };
 
 // 学校の時間割: Sheet1/2 = 前期、Sheet4/5 = 後期。
 // C列は時限、D/J/P/V/AB列は月～金曜日。1時限は複数行で構成される。
@@ -683,9 +683,12 @@ function extractTimetable(workbook) {
     { index: 4, term: "後期", min: 6, max: 10 }
   ];
   const dayCols = [
-    { day: "月", col: 3 }, { day: "火", col: 9 },
-    { day: "水", col: 15 }, { day: "木", col: 21 },
-    { day: "金", col: 27 }
+    { day: "月", col: 3 },
+    { day: "火", col: 9 },
+    { day: "水", col: 15 },
+    { day: "木", col: 21 },
+    { day: "金", col: 27 },
+    { day: "土", col: 33 }
   ];
   for (const { index, term, min, max } of sheetSettings) {
     const sheetName = workbook.SheetNames[index];

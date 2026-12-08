@@ -341,3 +341,15 @@ input:disabled {
 [hidden] {
   display: none !important;
 }
+
+/* 6曜日の時間割表示 */
+#timetable {
+  width: 100%;
+  overflow-x: auto;
+}
+
+#timetable table {
+  width: 100%;
+  min-width: 850px;
+  table-layout: fixed;
+}
