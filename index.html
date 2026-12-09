@@ -107,17 +107,12 @@
       <div class="settings">
         <section>
           <h3>持ち物の設定</h3>
-          <form class="add-form">
-            <input type="text" placeholder="持ち物を入力" disabled>
-            <button type="button" disabled>追加</button>
+          <form id="item-form" class="add-form">
+            <input type="text" id="item-title" placeholder="持ち物を入力" required>
+            <button type="submit">持ち物を追加</button>
           </form>
-          <ul class="setting-list">
-            <li>
-              持ち物の表示欄
-              <button type="button" disabled>削除</button>
-            </li>
-          </ul>
-          <p class="note">※追加・削除機能は未実装です。</p>
+          <ul id="lecture-item-list" class="setting-list"></ul>
+          <p class="note">チェックを入れると準備済みになります。</p>
         </section>
 
         <section>
@@ -141,6 +136,16 @@
       <h2>提出物一覧</h2>
       <p>登録した提出物を確認できます。</p>
       <ul id="all-assignment-list" class="setting-list"></ul>
+    </section>
+  </section>
+
+  <!-- 持ち物一覧画面 -->
+  <section class="page" id="item-page">
+    <section class="panel">
+      <h2>持ち物一覧</h2>
+      <p>登録した持ち物を講義ごとに確認できます。</p>
+      <p class="note">チェックを入れると準備済みになります。</p>
+      <ul id="all-item-list" class="setting-list"></ul>
     </section>
   </section>
 
@@ -182,6 +187,11 @@
   <button type="button" class="nav-button" data-page="assignment-page">
     <span>▤</span>
     提出物
+  </button>
+
+  <button type="button" class="nav-button" data-page="item-page">
+    <span>▣</span>
+    持ち物
   </button>
 
   <button type="button" class="nav-button" data-page="notification-page">

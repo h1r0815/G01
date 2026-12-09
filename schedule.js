@@ -21,6 +21,7 @@ let semester = "後期";
 let state = null;
 let lectures = [];
 let assignments = [];
+let items = [];
 let selectedDay = null;
 let selectedPeriod = null;
 let currentEmail = null;
@@ -128,7 +129,7 @@ async function decryptData(encryptedData, key) {
 
 /* 学期別データとアカウント別暗号化保存 */
 function initialData() {
-  return { semester: "後期", lecturesBySemester: { "前期": [], "後期": structuredClone(defaultLectures) }, assignmentsBySemester: { "前期": [], "後期": [] }, deadlineNotice: true, lectureNotice: false };
+  return { semester: "後期", lecturesBySemester: { "前期": [], "後期": structuredClone(defaultLectures) }, assignmentsBySemester: { "前期": [], "後期": [] }, itemsBySemester: { "前期": [], "後期": [] }, deadlineNotice: true, lectureNotice: false };
 }
 
 let saveQueue = Promise.resolve();
@@ -139,6 +140,7 @@ async function saveAppData() {
   state.semester = semester;
   state.lecturesBySemester[semester] = lectures;
   state.assignmentsBySemester[semester] = assignments;
+  state.itemsBySemester[semester] = items;
   state.deadlineNotice = document.getElementById("deadline-notice").checked;
   state.lectureNotice = document.getElementById("lecture-notice").checked;
 
@@ -163,20 +165,25 @@ async function saveAppData() {
 function resetAppData() {
   lectures = structuredClone(defaultLectures);
   assignments = [];
+  items = [];
 
   document.getElementById("deadline-notice").checked = true;
   document.getElementById("lecture-notice").checked = false;
 }
 function loadAppData(data) {
-  // 旧アカウントの学期未分類データは後期に引き継ぐ。
+  // 旧形式のデータも読み込めるようにし、持ち物データ領域を追加する。
   state = data.lecturesBySemester && data.assignmentsBySemester ? data : {
-    ...initialData(), lecturesBySemester: { "前期": [], "後期": data.lectures || [] },
+    ...initialData(),
+    lecturesBySemester: { "前期": [], "後期": data.lectures || [] },
     assignmentsBySemester: { "前期": [], "後期": data.assignments || [] },
-    deadlineNotice: data.deadlineNotice, lectureNotice: data.lectureNotice
+    deadlineNotice: data.deadlineNotice,
+    lectureNotice: data.lectureNotice
   };
+  if (!state.itemsBySemester) state.itemsBySemester = { "前期": [], "後期": [] };
   semester = ["前期", "後期"].includes(state.semester) ? state.semester : "後期";
   lectures = state.lecturesBySemester[semester] || [];
   assignments = state.assignmentsBySemester[semester] || [];
+  items = state.itemsBySemester[semester] || [];
   document.getElementById("semester-select").value = semester;
   document.getElementById("deadline-notice").checked = data.deadlineNotice !== false;
   document.getElementById("lecture-notice").checked = data.lectureNotice === true;
@@ -185,13 +192,16 @@ function switchSemester(value) {
   if (!state || !currentEmail || !["前期", "後期"].includes(value)) return;
   state.lecturesBySemester[semester] = lectures;
   state.assignmentsBySemester[semester] = assignments;
+  state.itemsBySemester[semester] = items;
   semester = value;
   lectures = state.lecturesBySemester[value] || [];
   assignments = state.assignmentsBySemester[value] || [];
+  items = state.itemsBySemester[value] || [];
   selectedDay = selectedPeriod = null;
   document.getElementById("semester-select").value = value;
   showTimetable();
   showAllAssignments();
+  showAllItems();
   showPage("timetable-page");
   return saveAppData();
 }
@@ -210,6 +220,7 @@ function showApp() {
 
   showTimetable();
   showAllAssignments();
+  showAllItems();
   showPage("timetable-page");
 }
 
@@ -238,6 +249,9 @@ document.querySelectorAll(".nav-button").forEach(button => {
 
     if (button.dataset.page === "assignment-page") {
       showAllAssignments();
+    }
+    if (button.dataset.page === "item-page") {
+      showAllItems();
     }
   });
 });
@@ -304,6 +318,7 @@ timetable.addEventListener("click", event => {
     lecture ? lecture.name : "";
 
   showLectureAssignments();
+  showLectureItems();
   showPage("detail-page");
 });
 
@@ -360,6 +375,10 @@ document.getElementById("lecture-delete").addEventListener("click", async () => 
     item => !(item.day === selectedDay &&
               item.period === selectedPeriod)
   );
+  items = items.filter(
+    item => !(item.day === selectedDay &&
+              item.period === selectedPeriod)
+  );
 
   document.getElementById("lecture-title").value = "";
   document.getElementById("lecture-name").textContent =
@@ -367,6 +386,7 @@ document.getElementById("lecture-delete").addEventListener("click", async () => 
 
   showTimetable();
   showLectureAssignments();
+  showLectureItems();
   showAllAssignments();
 
   await saveAppData();
@@ -378,6 +398,14 @@ document.getElementById("assignment-form").addEventListener("submit", async even
 
   if (selectedDay === null) {
     alert("先に講義を選択してください。");
+    return;
+  }
+
+  const lecture = lectures.find(
+    item => item.day === selectedDay && item.period === selectedPeriod
+  );
+  if (!lecture) {
+    alert("先にこの曜日・時限の授業を登録してください。");
     return;
   }
 
@@ -401,6 +429,76 @@ document.getElementById("assignment-form").addEventListener("submit", async even
 
   await saveAppData();
 });
+
+/* 持ち物の追加 */
+document.getElementById("item-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (selectedDay === null) return;
+  const lecture = lectures.find(
+    item => item.day === selectedDay && item.period === selectedPeriod
+  );
+  if (!lecture) {
+    alert("先にこの曜日・時限の授業を登録してください。");
+    return;
+  }
+  const input = document.getElementById("item-title");
+  const title = input.value.trim();
+  if (!title) return;
+  items.push({
+    id: `${Date.now()}-${Math.random()}`,
+    day: selectedDay, period: selectedPeriod, title, checked: false
+  });
+  input.value = "";
+  showLectureItems();
+  showAllItems();
+  await saveAppData();
+});
+
+/* 選択講義の持ち物一覧 */
+function showLectureItems() {
+  const list = document.getElementById("lecture-item-list");
+  if (!list) return;
+  list.replaceChildren();
+  const lectureItems = items.filter(
+    item => item.day === selectedDay && item.period === selectedPeriod
+  );
+  if (lectureItems.length === 0) {
+    const empty = document.createElement("li");
+    empty.textContent = "持ち物は登録されていません。";
+    list.appendChild(empty);
+    return;
+  }
+  lectureItems.forEach(item => {
+    const li = document.createElement("li");
+    li.className = "item-row";
+    const label = document.createElement("label");
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = item.checked === true;
+    const name = document.createElement("span");
+    name.textContent = item.title;
+    if (item.checked) name.classList.add("item-checked");
+    checkbox.addEventListener("change", async () => {
+      item.checked = checkbox.checked;
+      name.classList.toggle("item-checked", checkbox.checked);
+      showAllItems();
+      await saveAppData();
+    });
+    label.append(checkbox, name);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "delete-button";
+    button.textContent = "削除";
+    button.addEventListener("click", async () => {
+      items = items.filter(entry => entry.id !== item.id);
+      showLectureItems();
+      showAllItems();
+      await saveAppData();
+    });
+    li.append(label, button);
+    list.appendChild(li);
+  });
+}
 
 /* 選択講義の提出物 */
 function showLectureAssignments() {
@@ -436,6 +534,14 @@ function showLectureAssignments() {
   });
 }
 
+/* 曜日・時限から授業名を取得 */
+function getLectureName(day, period) {
+  const lecture = lectures.find(
+    entry => entry.day === day && entry.period === period
+  );
+  return lecture?.name || "授業名未設定";
+}
+
 /* 全提出物一覧 */
 function showAllAssignments() {
   const list = document.getElementById("all-assignment-list");
@@ -446,11 +552,19 @@ function showAllAssignments() {
     return;
   }
 
-  assignments.forEach(item => {
+  // 提出期限が早いものから表示する（元の配列・保存データは変更しない）
+  const sortedAssignments = [...assignments].sort((a, b) => {
+    const dateA = String(a.deadline || "");
+    const dateB = String(b.deadline || "");
+    return dateA.localeCompare(dateB);
+  });
+
+  sortedAssignments.forEach(item => {
     const li = document.createElement("li");
 
+    const lectureName = getLectureName(item.day, item.period);
     li.textContent =
-      `${item.title} ／ ${item.day}曜日${item.period}限 ／ 期限：${item.deadline}`;
+      `${item.title} ／ 授業名：${lectureName} ／ 期限：${item.deadline}`;
 
     const button = document.createElement("button");
     button.textContent = "削除";
@@ -470,6 +584,62 @@ function showAllAssignments() {
     });
 
     li.appendChild(button);
+    list.appendChild(li);
+  });
+}
+
+/* 全持ち物一覧 */
+function showAllItems() {
+  const list = document.getElementById("all-item-list");
+  if (!list) return;
+  list.replaceChildren();
+
+  if (items.length === 0) {
+    const empty = document.createElement("li");
+    empty.textContent = "登録されている持ち物はありません。";
+    list.appendChild(empty);
+    return;
+  }
+
+  const dayOrder = ["月", "火", "水", "木", "金", "土"];
+  const sortedItems = [...items].sort((a, b) =>
+    dayOrder.indexOf(a.day) - dayOrder.indexOf(b.day) || a.period - b.period
+  );
+
+  sortedItems.forEach(item => {
+    const li = document.createElement("li");
+    li.className = "item-row all-item-row";
+
+    const label = document.createElement("label");
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = item.checked === true;
+    const name = document.createElement("span");
+    const lectureName = getLectureName(item.day, item.period);
+    name.textContent = `${item.title} ／ 授業名：${lectureName}`;
+    if (item.checked) name.classList.add("item-checked");
+
+    checkbox.addEventListener("change", async () => {
+      item.checked = checkbox.checked;
+      name.classList.toggle("item-checked", checkbox.checked);
+      await saveAppData();
+      if (selectedDay !== null) showLectureItems();
+    });
+
+    label.append(checkbox, name);
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "delete-button";
+    button.textContent = "削除";
+    button.addEventListener("click", async () => {
+      items = items.filter(entry => entry.id !== item.id);
+      showAllItems();
+      if (selectedDay !== null) showLectureItems();
+      await saveAppData();
+    });
+
+    li.append(label, button);
     list.appendChild(li);
   });
 }
@@ -604,6 +774,7 @@ document.getElementById("logout-button").addEventListener("click", async () => {
 
   lectures = [];
   assignments = [];
+  items = [];
   state = null;
   pendingImport = null;
   importGeneration++;
